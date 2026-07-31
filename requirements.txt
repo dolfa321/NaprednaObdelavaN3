@@ -1,0 +1,13 @@
+torch
+torchvision
+opencv-python
+numpy
+matplotlib
+pillow
+tqdm
+scikit-learn
+scikit-image
+torchinfo
+# torch-directml is optional (AMD GPU on Windows only); not needed on
+# Google Colab (CUDA) or plain CPU. Install manually if you need it locally:
+#   pip install torch-directml

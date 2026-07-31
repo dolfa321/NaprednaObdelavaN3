@@ -1,0 +1,7 @@
+{
+  "BATCH_SIZE": 32,
+  "LR": 0.0001,
+  "MAX_EPOCHS": 1000,
+  "description": "Normal training config: larger batch and many epochs for real training.\nUses DirectML GPU if available (see train_unet.get_device()), falls back to CPU."
+}
+
