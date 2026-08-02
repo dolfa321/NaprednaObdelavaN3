@@ -1,4 +1,5 @@
 import os
+import shutil
 import cv2
 import numpy as np
 import torch
@@ -194,6 +195,16 @@ def train_model():
     metrics_dir.mkdir(parents=True, exist_ok=True)
     print(f'Checkpoints/metrics dir: {checkpoint_dir.resolve().parent}')
 
+    # best_model.pth normally lives in the repo working dir (so it can be
+    # committed/pushed), but that dir is wiped on a Colab runtime reset. Keep
+    # a backup next to the checkpoints on Drive and restore from it if the
+    # local copy is missing, so a resumed run doesn't end up without one.
+    best_model_path = Path('best_model.pth')
+    drive_best_model_path = checkpoint_dir.parent / 'best_model.pth'
+    if not best_model_path.exists() and drive_best_model_path.exists():
+        shutil.copy(drive_best_model_path, best_model_path)
+        print(f'Restored best_model.pth from backup: {drive_best_model_path}')
+
     print("Model Architecture:")
     try:
         summary(model, input_size=(1, 3, IMAGE_SIZE, IMAGE_SIZE))
@@ -274,7 +285,8 @@ def train_model():
                 'model_state_dict': model.state_dict(),
                 'optimizer_state_dict': optimizer.state_dict(),
                 'loss': best_val_loss,
-            }, 'best_model.pth')
+            }, str(best_model_path))
+            shutil.copy(best_model_path, drive_best_model_path)
             print(f'Best model saved to: best_model.pth (epoch {epoch + 1})')
 
         if (epoch + 1) % 20 == 0:
