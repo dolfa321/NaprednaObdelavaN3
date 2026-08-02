@@ -48,13 +48,24 @@ def get_checkpoint_base_dir():
         return Path(override)
     try:
         import google.colab  # noqa: F401
-        from google.colab import drive
-        drive.mount('/content/drive', force_remount=False)
-        drive_dir = Path('/content/drive/MyDrive/unet_text_segmentation')
-        drive_dir.mkdir(parents=True, exist_ok=True)
-        return drive_dir
     except ImportError:
         return Path('.')
+
+    drive_root = Path('/content/drive/MyDrive')
+    if not drive_root.is_dir():
+        try:
+            from google.colab import drive
+            drive.mount('/content/drive', force_remount=False)
+        except Exception as e:
+            print(f'(Could not mount Google Drive automatically: {e})')
+            print("If running from a terminal, mount it once in a notebook cell first:")
+            print("  from google.colab import drive; drive.mount('/content/drive')")
+            print('Falling back to local checkpoints/ (will NOT survive a runtime restart).')
+            return Path('.')
+
+    drive_dir = drive_root / 'unet_text_segmentation'
+    drive_dir.mkdir(parents=True, exist_ok=True)
+    return drive_dir
 
 
 device = get_device()
