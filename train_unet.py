@@ -37,6 +37,26 @@ def get_device():
     return torch.device('cpu')
 
 
+def get_checkpoint_base_dir():
+    """Directory for checkpoints/metrics. On Colab, mounts Google Drive so
+    they survive a runtime restart/disconnect. Override with CHECKPOINT_DIR.
+    best_model.pth is intentionally NOT moved here - it stays in the repo
+    working dir so it can be committed/pushed as before.
+    """
+    override = os.environ.get('CHECKPOINT_DIR')
+    if override:
+        return Path(override)
+    try:
+        import google.colab  # noqa: F401
+        from google.colab import drive
+        drive.mount('/content/drive', force_remount=False)
+        drive_dir = Path('/content/drive/MyDrive/unet_text_segmentation')
+        drive_dir.mkdir(parents=True, exist_ok=True)
+        return drive_dir
+    except ImportError:
+        return Path('.')
+
+
 device = get_device()
 print(f'IMAGE_SIZE = {IMAGE_SIZE}')
 
@@ -156,10 +176,12 @@ def train_model():
     criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
     optimizer = optim.Adam(model.parameters(), lr=LR)
 
-    checkpoint_dir = Path('checkpoints')
-    metrics_dir = Path('metrics')
+    base_dir = get_checkpoint_base_dir()
+    checkpoint_dir = base_dir / 'checkpoints'
+    metrics_dir = base_dir / 'metrics'
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
     metrics_dir.mkdir(parents=True, exist_ok=True)
+    print(f'Checkpoints/metrics dir: {checkpoint_dir.resolve().parent}')
 
     print("Model Architecture:")
     try:
@@ -169,8 +191,26 @@ def train_model():
 
     train_losses, val_losses, val_dices, val_ious = [], [], [], []
     best_val_loss = float('inf')
+    start_epoch = 0
 
-    for epoch in range(MAX_EPOCHS):
+    # Resume from the last epoch's checkpoint (e.g. after a Colab disconnect).
+    # Set RESUME=0 to force a fresh run even if a checkpoint exists.
+    latest_ckpt_path = checkpoint_dir / 'latest.pth'
+    resume = os.environ.get('RESUME', '1') != '0'
+    if resume and latest_ckpt_path.exists():
+        ckpt = torch.load(latest_ckpt_path, map_location=device)
+        model.load_state_dict(ckpt['model_state_dict'])
+        optimizer.load_state_dict(ckpt['optimizer_state_dict'])
+        start_epoch = ckpt['epoch'] + 1
+        best_val_loss = ckpt.get('best_val_loss', best_val_loss)
+        train_losses = ckpt.get('train_losses', [])
+        val_losses = ckpt.get('val_losses', [])
+        val_dices = ckpt.get('val_dices', [])
+        val_ious = ckpt.get('val_ious', [])
+        print(f'Resumed from {latest_ckpt_path}: starting at epoch {start_epoch + 1}/{MAX_EPOCHS} '
+              f'(best_val_loss so far: {best_val_loss:.6f})')
+
+    for epoch in range(start_epoch, MAX_EPOCHS):
         model.train()
         epoch_loss = 0
         pbar = tqdm(train_loader, desc=f'Epoch {epoch + 1}/{MAX_EPOCHS}')
@@ -235,6 +275,18 @@ def train_model():
                 'loss': avg_val_loss,
             }, str(ckpt_path))
             print(f'Checkpoint saved to: {ckpt_path}')
+
+        # Saved every epoch so training can resume after an interruption (e.g. Colab disconnect).
+        torch.save({
+            'epoch': epoch,
+            'model_state_dict': model.state_dict(),
+            'optimizer_state_dict': optimizer.state_dict(),
+            'best_val_loss': best_val_loss,
+            'train_losses': train_losses,
+            'val_losses': val_losses,
+            'val_dices': val_dices,
+            'val_ious': val_ious,
+        }, str(latest_ckpt_path))
 
     # Final loss / metric curves (required by navodila)
     plt.figure(figsize=(12, 4))

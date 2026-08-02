@@ -354,44 +354,36 @@ def make_sample_photos(folder, n=6, sizes=None):
         Image.fromarray(img).save(os.path.join(folder, f'sample_{i:02d}.png'))
 
 
-# ----------------- Interactive console CLI -----------------
-
-def prompt_int(prompt, default):
-    try:
-        s = input(f"{prompt} [{default}]: ").strip()
-        return int(s) if s != '' else default
-    except Exception:
-        return default
-
-
-def prompt_str(prompt, default=None):
-    s = input(f"{prompt} [{'' if default is None else default}]: ").strip()
-    if s == '':
-        return default
-    return s
-
-
-def prompt_bool(prompt, default=True):
-    d = 'y' if default else 'n'
-    s = input(f"{prompt} (y/n) [{d}]: ").strip().lower()
-    if s == '':
-        return default
-    return s in ('y', 'yes')
-
+# ----------------- Console CLI -----------------
 
 def main():
-    print('Synthetic dataset generator (interactive). Press Enter to accept defaults shown in brackets.')
+    import argparse
+
     # Hardcoded default paths for DIV2K (as requested). If these are not present,
     # the script will still fall back to generating sample_photos.
-    bg_default = 'DIV2K_train_HR/DIV2K_train_HR'
-    tex_default = 'DIV2K_valid_HR/DIV2K_valid_HR'
-    bg_dir = prompt_str('Background images folder (bg_dir) - default: DIV2K train', bg_default)
-    tex_dir = prompt_str('Texture images folder (tex_dir) - default: DIV2K valid', tex_default)
-    out_dir = prompt_str('Output folder', 'out_dataset')
-    num_train = prompt_int('Number of training images', 1024)
-    num_val = prompt_int('Number of validation images', 256)
-    num_test = prompt_int('Number of test images', 1000)
-    use_sample_photos = prompt_bool('Generate sample photos if none found?', True)
+    parser = argparse.ArgumentParser(description='Synthetic text-on-image dataset generator')
+    parser.add_argument('--bg_dir', default='DIV2K_train_HR', help='Folder with background photos (DIV2K train)')
+    parser.add_argument('--tex_dir', default='DIV2K_valid_HR', help='Folder with text-texture photos (DIV2K valid)')
+    parser.add_argument('--out_dir', default='out_dataset', help='Output folder')
+    parser.add_argument('--num_train', type=int, default=1024)
+    parser.add_argument('--num_val', type=int, default=256)
+    parser.add_argument('--num_test', type=int, default=1000)
+    parser.add_argument('--use_sample_photos', dest='use_sample_photos', action='store_true', default=True,
+                         help='Fall back to generated sample photos if no DIV2K images are found (default: on)')
+    parser.add_argument('--no_sample_photos', dest='use_sample_photos', action='store_false',
+                         help='Do not fall back to sample photos; exit with an error instead')
+    args = parser.parse_args()
+
+    bg_dir = args.bg_dir
+    tex_dir = args.tex_dir
+    out_dir = args.out_dir
+    num_train = args.num_train
+    num_val = args.num_val
+    num_test = args.num_test
+    use_sample_photos = args.use_sample_photos
+
+    print(f'bg_dir={bg_dir} tex_dir={tex_dir} out_dir={out_dir} '
+          f'num_train={num_train} num_val={num_val} num_test={num_test}')
 
     bg_list = list_images(bg_dir)
     tex_list = list_images(tex_dir if tex_dir else bg_dir)
